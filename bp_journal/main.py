@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+import os
+import sqlite3
+import threading
+import webbrowser
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+from bp_journal.config import DEFAULT_PORT, HOST, ROOT, XLSX_PATH
+from bp_journal.repository import bootstrap, create_reading, csv_export, delete_reading, set_meta, state
+from bp_journal.reports import report_context, templates
+from bp_journal.schemas import ReadingCreate
+from bp_journal.xlsx_importer import import_xlsx
+
+
+def choose_port(start: int) -> int:
+    import socket
+
+    for port in range(start, start + 50):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            try:
+                sock.bind((HOST, port))
+            except OSError:
+                continue
+            return port
+    raise RuntimeError("No free local port found")
+
+
+def create_app() -> FastAPI:
+    bootstrap()
+    app = FastAPI(title="PulseLedger")
+    static_dir = ROOT / "bp_journal" / "static"
+    app.mount("/static", StaticFiles(directory=static_dir), name="static")
+
+    @app.get("/", response_class=HTMLResponse)
+    def index(request: Request) -> HTMLResponse:
+        return templates.TemplateResponse("index.html", {"request": request})
+
+    @app.get("/favicon.ico")
+    def favicon() -> Response:
+        return Response(status_code=204)
+
+    @app.get("/api/state")
+    def api_state() -> dict[str, object]:
+        return state()
+
+    @app.post("/api/readings")
+    def api_create_reading(reading: ReadingCreate) -> dict[str, object]:
+        try:
+            return create_reading(reading)
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="A reading already exists for that date/time.") from exc
+
+    @app.delete("/api/readings/{reading_id}")
+    def api_delete_reading(reading_id: int) -> dict[str, object]:
+        return delete_reading(reading_id)
+
+    @app.post("/api/import-xlsx")
+    def api_import_xlsx() -> dict[str, object]:
+        if not XLSX_PATH.exists():
+            raise HTTPException(status_code=404, detail="blood_pressure_journal.xlsx was not found.")
+        imported = import_xlsx(XLSX_PATH)
+        set_meta("xlsx_imported", f"manual import ({imported} rows)")
+        return state(imported=imported)
+
+    @app.get("/report", response_class=HTMLResponse)
+    def report(request: Request) -> HTMLResponse:
+        context = {"request": request, **report_context()}
+        return templates.TemplateResponse("report.html", context)
+
+    @app.get("/export.csv")
+    def export_csv() -> StreamingResponse:
+        return StreamingResponse(
+            iter([csv_export()]),
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="blood_pressure_journal.csv"'},
+        )
+
+    return app
+
+
+app = create_app()
+
+
+def run() -> int:
+    port = int(os.environ["BP_JOURNAL_PORT"]) if "BP_JOURNAL_PORT" in os.environ else choose_port(DEFAULT_PORT)
+    url = f"http://{HOST}:{port}/"
+    print(f"PulseLedger running at {url}")
+    print(f"Project: {Path.cwd()}")
+    print("Press Ctrl+C to stop.")
+    if os.environ.get("BP_JOURNAL_NO_BROWSER") != "1":
+        threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    uvicorn.run(
+        "bp_journal.main:app",
+        host=HOST,
+        port=port,
+        reload=False,
+        access_log=os.environ.get("BP_JOURNAL_ACCESS_LOG") == "1",
+        log_level=os.environ.get("BP_JOURNAL_LOG_LEVEL", "warning"),
+    )
+    return 0

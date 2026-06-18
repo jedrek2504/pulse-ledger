@@ -1,0 +1,18 @@
+[project]
+name = "pulseledger"
+version = "0.1.0"
+description = "Local blood pressure, pulse, AFib and arrhythmia journal."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "fastapi==0.115.6",
+  "uvicorn[standard]==0.34.0",
+  "jinja2==3.1.5",
+  "openpyxl==3.1.5",
+  "pydantic==2.10.4",
+  "python-multipart==0.0.20",
+  "Pillow==11.1.0",
+]
+
+[project.scripts]
+pulseledger = "bp_journal.main:run"

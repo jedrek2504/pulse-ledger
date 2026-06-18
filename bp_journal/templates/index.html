@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PulseLedger</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="appHeader">
+    <div>
+      <h1>PulseLedger</h1>
+      <p>Local records for blood pressure, pulse, AFib and arrhythmia notes.</p>
+    </div>
+    <nav class="headerActions">
+      <a href="/report" target="_blank" rel="noreferrer">Cardiologist report</a>
+      <a href="/export.csv">CSV export</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="metrics" id="metrics"></section>
+
+    <section class="workspace">
+      <form id="readingForm" class="panel">
+        <div class="panelTitle">
+          <h2>Add reading</h2>
+          <span id="status" class="status"></span>
+        </div>
+        <div class="grid2">
+          <label>Date/time <input name="measured_at" type="datetime-local" required></label>
+          <label>SYS <input name="sys" type="number" min="40" max="260" required></label>
+          <label>DIA <input name="dia" type="number" min="30" max="180" required></label>
+          <label>Pulse <input name="pulse" type="number" min="25" max="220" required></label>
+        </div>
+        <div class="checks">
+          <label><input name="afib" type="checkbox"> AFib</label>
+          <label><input name="arrhythmia" type="checkbox"> Arrhythmia</label>
+        </div>
+        <label>Notes <textarea name="notes" rows="3" placeholder="Symptoms, caffeine, nicotine, meds, measurement context"></textarea></label>
+
+        <div class="photoBox" id="photoBox" tabindex="0">
+          <input id="photoInput" type="file" accept="image/*" hidden>
+          <div>
+            <strong>Device photo</strong>
+            <span>Paste a photo here or choose an image file.</span>
+          </div>
+          <button type="button" id="choosePhoto" class="secondary">Choose</button>
+        </div>
+        <div id="photoPreview" class="photoPreview"></div>
+
+        <div class="actions">
+          <button type="submit">Add reading</button>
+          <button type="button" id="clearPhoto" class="secondary">Clear photo</button>
+        </div>
+      </form>
+
+      <section class="panel chartPanel">
+        <h2>Metrics over time</h2>
+        <div id="chart" class="chart"></div>
+      </section>
+    </section>
+
+    <section class="panel">
+      <div class="tableHeader">
+        <h2>Readings</h2>
+        <button id="importXlsx" class="secondary">Re-import Excel</button>
+      </div>
+      <div class="tableWrap">
+        <table>
+          <thead>
+            <tr><th>Date/time</th><th>SYS/DIA</th><th>Pulse</th><th>Flags</th><th>Notes</th><th>Photo</th><th></th></tr>
+          </thead>
+          <tbody id="readings"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="imageModal" class="modal" hidden>
+    <button id="closeModal" type="button">Close</button>
+    <img alt="Blood pressure device photo">
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

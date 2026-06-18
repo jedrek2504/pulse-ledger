@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+blood_pressure_journal.db
+blood_pressure_journal.xlsx
+out.txt

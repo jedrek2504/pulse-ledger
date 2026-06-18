@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Cardiology blood pressure report</title>
+  <link rel="stylesheet" href="/static/report.css">
+</head>
+<body>
+  <button class="noPrint" onclick="window.print()">Print / save as PDF</button>
+  <h1>Blood pressure, pulse, AFib and arrhythmia journal</h1>
+  <p class="muted">Generated locally on {{ generated_at }}. This report is a patient journal, not a diagnosis.</p>
+
+  <section class="summaryGrid">
+    <div class="metric"><span>Readings</span><strong>{{ metrics.count }}</strong></div>
+    <div class="metric"><span>Average SYS/DIA</span><strong>{{ metrics.avg_sys or "-" }} / {{ metrics.avg_dia or "-" }}</strong></div>
+    <div class="metric"><span>Average pulse</span><strong>{{ metrics.avg_pulse or "-" }}</strong></div>
+    <div class="metric"><span>AFib / arrhythmia flags</span><strong>{{ metrics.afib }} / {{ metrics.arrhythmia }}</strong></div>
+  </section>
+
+  <p class="note">Please review measurement technique, cuff size, symptoms, medication timing, caffeine/nicotine use, and any attached device photos in the local journal.</p>
+
+  <h2>Flagged events</h2>
+  <table>
+    <thead><tr><th>Date/time</th><th>SYS</th><th>DIA</th><th>Pulse</th><th>Flags</th><th>Notes</th></tr></thead>
+    <tbody>
+      {% for reading in flagged %}
+      <tr>
+        <td>{{ human_dt(reading.measured_at) }}</td>
+        <td>{{ reading.sys }}</td>
+        <td>{{ reading.dia }}</td>
+        <td>{{ reading.pulse }}</td>
+        <td>
+          {% if reading.afib %}AFib{% endif %}
+          {% if reading.arrhythmia %}{% if reading.afib %}, {% endif %}Arrhythmia{% endif %}
+          {% if reading.sys >= 140 or reading.dia >= 90 %}{% if reading.afib or reading.arrhythmia %}, {% endif %}Elevated BP{% endif %}
+        </td>
+        <td>{{ reading.notes }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6">No flagged events.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>All readings</h2>
+  <table>
+    <thead><tr><th>Date/time</th><th>SYS</th><th>DIA</th><th>Pulse</th><th>Flags</th><th>Notes</th></tr></thead>
+    <tbody>
+      {% for reading in readings %}
+      <tr>
+        <td>{{ human_dt(reading.measured_at) }}</td>
+        <td>{{ reading.sys }}</td>
+        <td>{{ reading.dia }}</td>
+        <td>{{ reading.pulse }}</td>
+        <td>
+          {% if reading.afib %}AFib{% endif %}
+          {% if reading.arrhythmia %}{% if reading.afib %}, {% endif %}Arrhythmia{% endif %}
+          {% if reading.sys >= 140 or reading.dia >= 90 %}{% if reading.afib or reading.arrhythmia %}, {% endif %}Elevated BP{% endif %}
+        </td>
+        <td>{{ reading.notes }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

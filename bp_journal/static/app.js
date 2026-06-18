@@ -1,0 +1,221 @@
+let state = { readings: [], metrics: {} };
+let imageData = null;
+
+const $ = (id) => document.getElementById(id);
+const form = $("readingForm");
+const statusEl = $("status");
+const modal = $("imageModal");
+
+function fmtDate(value) {
+  return value.replace("T", " ");
+}
+
+function metric(label, value) {
+  return `<div class="metric"><span>${label}</span><strong>${value ?? "-"}</strong></div>`;
+}
+
+function renderMetrics() {
+  const m = state.metrics;
+  $("metrics").innerHTML = [
+    metric("Readings", m.count),
+    metric("Average SYS", m.avg_sys),
+    metric("Average DIA", m.avg_dia),
+    metric("Average pulse", m.avg_pulse),
+    metric("AFib flags", m.afib),
+    metric("Arrhythmia flags", m.arrhythmia),
+  ].join("");
+}
+
+function renderTable() {
+  const rows = state.readings.map((r) => {
+    const flags = [];
+    if (r.afib) flags.push(`<span class="flag">AFib</span>`);
+    if (r.arrhythmia) flags.push(`<span class="flag">Arrhythmia</span>`);
+    if (r.sys >= 140 || r.dia >= 90) flags.push(`<span class="flag">High BP</span>`);
+    const photo = r.image_data
+      ? `<img class="thumb" data-image="${r.image_data}" src="${r.image_data}" alt="device photo">`
+      : "";
+    return `<tr>
+      <td>${fmtDate(r.measured_at)}</td>
+      <td><strong class="${r.sys >= 140 || r.dia >= 90 ? "danger" : ""}">${r.sys}/${r.dia}</strong></td>
+      <td>${r.pulse}</td>
+      <td>${flags.join("") || "-"}</td>
+      <td>${escapeHtml(r.notes || "")}</td>
+      <td>${photo}</td>
+      <td><button class="delete" data-id="${r.id}">Delete</button></td>
+    </tr>`;
+  }).join("");
+  $("readings").innerHTML = rows || `<tr><td colspan="7">No readings yet.</td></tr>`;
+}
+
+function renderChart() {
+  const data = [...state.readings].reverse();
+  if (!data.length) {
+    $("chart").innerHTML = "<p>No readings yet.</p>";
+    return;
+  }
+  const w = Math.max(720, data.length * 90);
+  const h = 340;
+  const pad = 42;
+  const values = data.flatMap((r) => [r.sys, r.dia, r.pulse]);
+  const min = Math.max(0, Math.min(...values) - 12);
+  const max = Math.max(...values) + 12;
+  const x = (i) => pad + (data.length === 1 ? 0 : i * (w - pad * 2) / (data.length - 1));
+  const y = (v) => h - pad - ((v - min) * (h - pad * 2) / (max - min || 1));
+  const line = (key) => data.map((r, i) => `${x(i)},${y(r[key])}`).join(" ");
+  const ticks = [min, Math.round((min + max) / 2), max];
+  const dots = data.map((r, i) => {
+    const flag = r.afib || r.arrhythmia;
+    return `<circle cx="${x(i)}" cy="${y(r.pulse)}" r="${flag ? 6 : 3}" fill="${flag ? "#c2410c" : "#146c63"}"><title>${fmtDate(r.measured_at)} pulse ${r.pulse}</title></circle>`;
+  }).join("");
+  const labels = data.map((r, i) => `<text x="${x(i)}" y="${h - 10}" font-size="11" text-anchor="middle">${fmtDate(r.measured_at).slice(5, 10)}</text>`).join("");
+  $("chart").innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Blood pressure and pulse chart">
+    <rect x="0" y="0" width="${w}" height="${h}" fill="#fff"/>
+    ${ticks.map((t) => `<line x1="${pad}" x2="${w - pad}" y1="${y(t)}" y2="${y(t)}" stroke="#e2e8f0"/><text x="8" y="${y(t) + 4}" font-size="11">${t}</text>`).join("")}
+    <polyline fill="none" stroke="#b42318" stroke-width="3" points="${line("sys")}"/>
+    <polyline fill="none" stroke="#1d4ed8" stroke-width="3" points="${line("dia")}"/>
+    <polyline fill="none" stroke="#146c63" stroke-width="3" points="${line("pulse")}"/>
+    ${dots}
+    ${labels}
+    <text x="${w - 215}" y="22" font-size="12" fill="#b42318">SYS</text>
+    <text x="${w - 155}" y="22" font-size="12" fill="#1d4ed8">DIA</text>
+    <text x="${w - 95}" y="22" font-size="12" fill="#146c63">Pulse</text>
+  </svg>`;
+}
+
+function render() {
+  renderMetrics();
+  renderTable();
+  renderChart();
+}
+
+async function loadState() {
+  const res = await fetch("/api/state");
+  state = await res.json();
+  render();
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[ch]));
+}
+
+function setStatus(message, isError = false) {
+  statusEl.textContent = message;
+  statusEl.classList.toggle("error", isError);
+}
+
+function errorMessage(body) {
+  if (typeof body.detail === "string") return body.detail;
+  if (Array.isArray(body.detail) && body.detail.length) return body.detail[0].msg;
+  return body.error || "Could not save reading.";
+}
+
+async function submitReading(event) {
+  event.preventDefault();
+  const data = new FormData(form);
+  const payload = {
+    measured_at: data.get("measured_at"),
+    sys: data.get("sys"),
+    dia: data.get("dia"),
+    pulse: data.get("pulse"),
+    afib: data.get("afib") === "on",
+    arrhythmia: data.get("arrhythmia") === "on",
+    notes: data.get("notes") || "",
+    image_data: imageData,
+  };
+  const res = await fetch("/api/readings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json();
+  if (!res.ok) {
+    setStatus(errorMessage(body), true);
+    return;
+  }
+  state = body;
+  form.reset();
+  clearPhoto();
+  setDefaultDate();
+  setStatus("Reading saved.");
+  render();
+}
+
+async function deleteReading(id) {
+  if (!confirm("Delete this reading?")) return;
+  const res = await fetch(`/api/readings/${id}`, { method: "DELETE" });
+  state = await res.json();
+  render();
+}
+
+function setDefaultDate() {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  form.elements.measured_at.value = now.toISOString().slice(0, 16);
+}
+
+function attachImage(file) {
+  if (!file || !file.type.startsWith("image/")) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    imageData = reader.result;
+    $("photoPreview").innerHTML = `<img src="${imageData}" alt="pasted device photo">`;
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearPhoto() {
+  imageData = null;
+  $("photoPreview").innerHTML = "";
+  $("photoInput").value = "";
+}
+
+function closeModal() {
+  modal.hidden = true;
+  modal.querySelector("img").removeAttribute("src");
+}
+
+form.addEventListener("submit", submitReading);
+$("readings").addEventListener("click", (event) => {
+  const del = event.target.closest(".delete");
+  const img = event.target.closest(".thumb");
+  if (del) deleteReading(del.dataset.id);
+  if (img) {
+    modal.querySelector("img").src = img.dataset.image;
+    modal.hidden = false;
+  }
+});
+$("closeModal").addEventListener("click", closeModal);
+modal.addEventListener("click", (event) => {
+  if (event.target === modal) closeModal();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !modal.hidden) closeModal();
+});
+$("clearPhoto").addEventListener("click", clearPhoto);
+$("choosePhoto").addEventListener("click", () => $("photoInput").click());
+$("photoInput").addEventListener("change", (event) => attachImage(event.target.files[0]));
+$("photoBox").addEventListener("click", () => $("photoBox").focus());
+$("photoBox").addEventListener("paste", (event) => {
+  const file = [...event.clipboardData.items].map((i) => i.getAsFile()).find(Boolean);
+  attachImage(file);
+});
+$("photoBox").addEventListener("dragover", (event) => event.preventDefault());
+$("photoBox").addEventListener("drop", (event) => {
+  event.preventDefault();
+  attachImage(event.dataTransfer.files[0]);
+});
+$("importXlsx").addEventListener("click", async () => {
+  const res = await fetch("/api/import-xlsx", { method: "POST" });
+  const body = await res.json();
+  if (!res.ok) {
+    setStatus(errorMessage(body), true);
+    return;
+  }
+  state = body;
+  setStatus(`Imported ${state.imported || 0} new rows from Excel.`);
+  render();
+});
+
+setDefaultDate();
+loadState();
