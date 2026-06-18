@@ -4,15 +4,17 @@ import os
 import sqlite3
 import threading
 import webbrowser
+from datetime import datetime
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from pulseledger.config import DEFAULT_PORT, HOST, ROOT, XLSX_PATH
 from pulseledger.excel_snapshots import export_snapshot, import_snapshot, snapshot_filename
+from pulseledger.photo_detector import analyze_photo
 from pulseledger.repository import bootstrap, create_reading, csv_export, delete_reading, set_meta, state
 from pulseledger.reports import report_context, templates
 from pulseledger.schemas import ReadingCreate
@@ -84,6 +86,25 @@ def create_app() -> FastAPI:
         finally:
             temp_path.unlink(missing_ok=True)
         return state(imported=imported)
+
+    @app.post("/api/extract-photos")
+    async def api_extract_photos(
+        date: str = Form(...),
+        files: list[UploadFile] = File(...),
+    ) -> dict[str, object]:
+        try:
+            datetime.strptime(date, "%Y-%m-%d")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Choose a date for the photo readings.") from exc
+        if not files:
+            raise HTTPException(status_code=400, detail="Choose at least one device photo.")
+        items = []
+        for file in files:
+            if not file.content_type or not file.content_type.startswith("image/"):
+                raise HTTPException(status_code=400, detail=f"{file.filename or 'A file'} is not an image.")
+            content = await file.read()
+            items.append(analyze_photo(content, file.filename or "photo", date, file.content_type))
+        return {"items": items}
 
     @app.get("/report", response_class=HTMLResponse)
     def report(request: Request) -> HTMLResponse:

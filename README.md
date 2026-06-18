@@ -44,7 +44,9 @@ scripts/dev.sh
 
 - Add and delete readings.
 - Track SYS, DIA, pulse, AFib, arrhythmia and notes.
-- Paste, drag/drop, or upload a photo of the blood pressure device.
+- Paste, drag/drop, or upload a single photo with a manual reading.
+- Bulk-import device photos by selecting a date, extracting time/SYS/DIA/pulse
+  and AFib/arrhythmia flags, then approving each draft reading.
 - View metrics and a simple trend chart.
 - Generate a printable cardiologist report at `/report`.
 - Export a restorable Excel snapshot at `/export.xlsx`.

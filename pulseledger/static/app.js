@@ -1,9 +1,12 @@
 let state = { readings: [], metrics: {} };
 let imageData = null;
+let bulkPhotoFiles = [];
+let reviewItems = [];
 
 const $ = (id) => document.getElementById(id);
 const form = $("readingForm");
 const statusEl = $("status");
+const bulkStatusEl = $("bulkStatus");
 const modal = $("imageModal");
 
 function fmtDate(value) {
@@ -104,6 +107,11 @@ function setStatus(message, isError = false) {
   statusEl.classList.toggle("error", isError);
 }
 
+function setBulkStatus(message, isError = false) {
+  bulkStatusEl.textContent = message;
+  bulkStatusEl.classList.toggle("error", isError);
+}
+
 function errorMessage(body) {
   if (typeof body.detail === "string") return body.detail;
   if (Array.isArray(body.detail) && body.detail.length) return body.detail[0].msg;
@@ -170,6 +178,129 @@ function clearPhoto() {
   $("photoInput").value = "";
 }
 
+function setDefaultBulkDate() {
+  const now = new Date();
+  $("bulkDate").value = now.toISOString().slice(0, 10);
+}
+
+function addBulkFiles(files) {
+  const images = [...files].filter((file) => file.type.startsWith("image/"));
+  bulkPhotoFiles = [...bulkPhotoFiles, ...images];
+  renderBulkFileSummary();
+}
+
+function renderBulkFileSummary() {
+  const count = bulkPhotoFiles.length;
+  $("bulkFileSummary").textContent = count
+    ? `${count} photo${count === 1 ? "" : "s"} ready for analysis.`
+    : "No photos selected.";
+}
+
+async function analyzeBulkPhotos() {
+  const date = $("bulkDate").value;
+  if (!date) {
+    setBulkStatus("Choose a date first.", true);
+    return;
+  }
+  if (!bulkPhotoFiles.length) {
+    setBulkStatus("Choose, paste, or drop at least one photo.", true);
+    return;
+  }
+  const data = new FormData();
+  data.append("date", date);
+  bulkPhotoFiles.forEach((file) => data.append("files", file));
+  setBulkStatus("Analyzing photos...");
+  const res = await fetch("/api/extract-photos", {
+    method: "POST",
+    body: data,
+  });
+  const body = await res.json();
+  if (!res.ok) {
+    setBulkStatus(errorMessage(body), true);
+    return;
+  }
+  reviewItems = body.items || [];
+  bulkPhotoFiles = [];
+  $("bulkPhotoInput").value = "";
+  renderBulkFileSummary();
+  renderReviewQueue();
+  setBulkStatus(`${reviewItems.length} draft reading${reviewItems.length === 1 ? "" : "s"} ready for review.`);
+}
+
+function renderReviewQueue() {
+  const cards = reviewItems.map((item, index) => {
+    const warnings = (item.warnings || []).map((warning) => `<span class="warning">${escapeHtml(warning)}</span>`).join("");
+    return `<article class="reviewCard" data-index="${index}">
+      <img src="${item.image_data}" alt="device photo for review">
+      <div class="reviewFields">
+        <div class="reviewHead">
+          <strong>${escapeHtml(item.filename)}</strong>
+          <span>Confidence ${Math.round((item.confidence || 0) * 100)}%</span>
+        </div>
+        <div class="gridReview">
+          <label>Date <input class="reviewDate" type="date" value="${escapeHtml(item.date || $("bulkDate").value)}"></label>
+          <label>Time <input class="reviewTime" type="time" value="${escapeHtml(item.time || "00:00")}"></label>
+          <label>SYS <input class="reviewSys" type="number" min="40" max="260" value="${item.sys ?? ""}"></label>
+          <label>DIA <input class="reviewDia" type="number" min="30" max="180" value="${item.dia ?? ""}"></label>
+          <label>Pulse <input class="reviewPulse" type="number" min="25" max="220" value="${item.pulse ?? ""}"></label>
+        </div>
+        <div class="checks">
+          <label><input class="reviewAfib" type="checkbox" ${item.afib ? "checked" : ""}> AFib</label>
+          <label><input class="reviewArrhythmia" type="checkbox" ${item.arrhythmia ? "checked" : ""}> Arrhythmia</label>
+        </div>
+        <label>Notes <textarea class="reviewNotes" rows="2">${escapeHtml(item.notes || "")}</textarea></label>
+        <div class="reviewWarnings">${warnings}</div>
+        <div class="actions">
+          <button type="button" class="approveReading">Approve</button>
+          <button type="button" class="discardReading secondary">Skip</button>
+        </div>
+      </div>
+    </article>`;
+  }).join("");
+  $("reviewQueue").innerHTML = cards;
+}
+
+function reviewPayload(card, item) {
+  const date = card.querySelector(".reviewDate").value;
+  const time = card.querySelector(".reviewTime").value || "00:00";
+  return {
+    measured_at: `${date}T${time}`,
+    sys: card.querySelector(".reviewSys").value,
+    dia: card.querySelector(".reviewDia").value,
+    pulse: card.querySelector(".reviewPulse").value,
+    afib: card.querySelector(".reviewAfib").checked,
+    arrhythmia: card.querySelector(".reviewArrhythmia").checked,
+    notes: card.querySelector(".reviewNotes").value,
+    image_data: item.image_data,
+  };
+}
+
+async function approveReviewCard(card) {
+  const index = Number(card.dataset.index);
+  const item = reviewItems[index];
+  const res = await fetch("/api/readings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(reviewPayload(card, item)),
+  });
+  const body = await res.json();
+  if (!res.ok) {
+    setBulkStatus(errorMessage(body), true);
+    return;
+  }
+  state = body;
+  reviewItems.splice(index, 1);
+  render();
+  renderReviewQueue();
+  setBulkStatus("Reading saved from photo.");
+}
+
+function discardReviewCard(card) {
+  reviewItems.splice(Number(card.dataset.index), 1);
+  renderReviewQueue();
+  setBulkStatus("Draft skipped.");
+}
+
 function closeModal() {
   modal.hidden = true;
   modal.querySelector("img").removeAttribute("src");
@@ -205,6 +336,25 @@ $("photoBox").addEventListener("drop", (event) => {
   event.preventDefault();
   attachImage(event.dataTransfer.files[0]);
 });
+$("chooseBulkPhotos").addEventListener("click", () => $("bulkPhotoInput").click());
+$("bulkPhotoInput").addEventListener("change", (event) => addBulkFiles(event.target.files));
+$("bulkDrop").addEventListener("click", () => $("bulkDrop").focus());
+$("bulkDrop").addEventListener("paste", (event) => {
+  const files = [...event.clipboardData.items].map((item) => item.getAsFile()).filter(Boolean);
+  addBulkFiles(files);
+});
+$("bulkDrop").addEventListener("dragover", (event) => event.preventDefault());
+$("bulkDrop").addEventListener("drop", (event) => {
+  event.preventDefault();
+  addBulkFiles(event.dataTransfer.files);
+});
+$("analyzeBulkPhotos").addEventListener("click", analyzeBulkPhotos);
+$("reviewQueue").addEventListener("click", (event) => {
+  const card = event.target.closest(".reviewCard");
+  if (!card) return;
+  if (event.target.closest(".approveReading")) approveReviewCard(card);
+  if (event.target.closest(".discardReading")) discardReviewCard(card);
+});
 $("importSnapshot").addEventListener("click", () => $("snapshotInput").click());
 $("snapshotInput").addEventListener("change", async (event) => {
   const file = event.target.files[0];
@@ -239,4 +389,5 @@ $("importLegacyXlsx").addEventListener("click", async () => {
 });
 
 setDefaultDate();
+setDefaultBulkDate();
 loadState();

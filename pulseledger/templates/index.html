@@ -22,6 +22,24 @@
   <main>
     <section class="metrics" id="metrics"></section>
 
+    <section class="panel bulkPanel">
+      <div class="panelTitle">
+        <h2>Photo import</h2>
+        <span id="bulkStatus" class="status"></span>
+      </div>
+      <div class="bulkControls">
+        <label>Date <input id="bulkDate" type="date" required></label>
+        <input id="bulkPhotoInput" type="file" accept="image/*" multiple hidden>
+        <button id="chooseBulkPhotos" type="button" class="secondary">Choose photos</button>
+        <button id="analyzeBulkPhotos" type="button">Analyze photos</button>
+      </div>
+      <div class="bulkDrop" id="bulkDrop" tabindex="0">
+        <strong>Paste or drop device photos</strong>
+        <span id="bulkFileSummary">No photos selected.</span>
+      </div>
+      <div id="reviewQueue" class="reviewQueue"></div>
+    </section>
+
     <section class="workspace">
       <form id="readingForm" class="panel">
         <div class="panelTitle">
