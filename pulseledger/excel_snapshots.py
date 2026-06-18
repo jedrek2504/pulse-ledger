@@ -9,7 +9,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
-from bp_journal.repository import insert_import_rows, list_readings, metrics
+from pulseledger.repository import insert_import_rows, list_readings, metrics
 
 
 HEADERS = [

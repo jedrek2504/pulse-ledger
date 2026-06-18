@@ -11,12 +11,12 @@ from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from bp_journal.config import DEFAULT_PORT, HOST, ROOT, XLSX_PATH
-from bp_journal.excel_snapshots import export_snapshot, import_snapshot, snapshot_filename
-from bp_journal.repository import bootstrap, create_reading, csv_export, delete_reading, set_meta, state
-from bp_journal.reports import report_context, templates
-from bp_journal.schemas import ReadingCreate
-from bp_journal.xlsx_importer import import_xlsx
+from pulseledger.config import DEFAULT_PORT, HOST, ROOT, XLSX_PATH
+from pulseledger.excel_snapshots import export_snapshot, import_snapshot, snapshot_filename
+from pulseledger.repository import bootstrap, create_reading, csv_export, delete_reading, set_meta, state
+from pulseledger.reports import report_context, templates
+from pulseledger.schemas import ReadingCreate
+from pulseledger.xlsx_importer import import_xlsx
 
 
 def choose_port(start: int) -> int:
@@ -35,7 +35,7 @@ def choose_port(start: int) -> int:
 def create_app() -> FastAPI:
     bootstrap()
     app = FastAPI(title="PulseLedger")
-    static_dir = ROOT / "bp_journal" / "static"
+    static_dir = ROOT / "pulseledger" / "static"
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
     @app.get("/", response_class=HTMLResponse)
@@ -95,7 +95,7 @@ def create_app() -> FastAPI:
         return StreamingResponse(
             iter([csv_export()]),
             media_type="text/csv",
-            headers={"Content-Disposition": 'attachment; filename="blood_pressure_journal.csv"'},
+            headers={"Content-Disposition": 'attachment; filename="pulseledger_readings.csv"'},
         )
 
     @app.get("/export.xlsx")
@@ -113,19 +113,21 @@ app = create_app()
 
 
 def run() -> int:
-    port = int(os.environ["BP_JOURNAL_PORT"]) if "BP_JOURNAL_PORT" in os.environ else choose_port(DEFAULT_PORT)
+    port_value = os.environ.get("PULSELEDGER_PORT") or os.environ.get("BP_JOURNAL_PORT")
+    port = int(port_value) if port_value else choose_port(DEFAULT_PORT)
     url = f"http://{HOST}:{port}/"
     print(f"PulseLedger running at {url}")
     print(f"Project: {Path.cwd()}")
     print("Press Ctrl+C to stop.")
-    if os.environ.get("BP_JOURNAL_NO_BROWSER") != "1":
+    no_browser = os.environ.get("PULSELEDGER_NO_BROWSER") or os.environ.get("BP_JOURNAL_NO_BROWSER")
+    if no_browser != "1":
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     uvicorn.run(
-        "bp_journal.main:app",
+        "pulseledger.main:app",
         host=HOST,
         port=port,
         reload=False,
-        access_log=os.environ.get("BP_JOURNAL_ACCESS_LOG") == "1",
-        log_level=os.environ.get("BP_JOURNAL_LOG_LEVEL", "warning"),
+        access_log=(os.environ.get("PULSELEDGER_ACCESS_LOG") or os.environ.get("BP_JOURNAL_ACCESS_LOG")) == "1",
+        log_level=os.environ.get("PULSELEDGER_LOG_LEVEL") or os.environ.get("BP_JOURNAL_LOG_LEVEL", "warning"),
     )
     return 0

@@ -4,11 +4,11 @@ from datetime import datetime
 
 from fastapi.templating import Jinja2Templates
 
-from bp_journal.config import ROOT
-from bp_journal.repository import human_dt, list_readings, metrics
+from pulseledger.config import ROOT
+from pulseledger.repository import human_dt, list_readings, metrics
 
 
-templates = Jinja2Templates(directory=ROOT / "bp_journal" / "templates")
+templates = Jinja2Templates(directory=ROOT / "pulseledger" / "templates")
 
 
 def report_context() -> dict[str, object]:

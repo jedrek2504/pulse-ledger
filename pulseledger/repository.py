@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import csv
+import shutil
 import sqlite3
 from contextlib import closing
 from datetime import datetime
 from io import StringIO
 from typing import Any
 
-from bp_journal.config import DB_PATH, XLSX_PATH
-from bp_journal.schemas import ReadingCreate
+from pulseledger.config import DB_PATH, LEGACY_DB_PATH, XLSX_PATH
+from pulseledger.schemas import ReadingCreate
 
 
 def connect() -> sqlite3.Connection:
@@ -48,9 +49,11 @@ def init_db() -> None:
 
 
 def bootstrap() -> None:
+    if LEGACY_DB_PATH.exists() and not DB_PATH.exists():
+        shutil.copy2(LEGACY_DB_PATH, DB_PATH)
     init_db()
     if XLSX_PATH.exists() and not get_meta("xlsx_imported"):
-        from bp_journal.xlsx_importer import import_xlsx
+        from pulseledger.xlsx_importer import import_xlsx
 
         count = import_xlsx(XLSX_PATH)
         set_meta("xlsx_imported", f"{datetime.now().isoformat()} ({count} rows)")

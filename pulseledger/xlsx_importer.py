@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 from zipfile import ZipFile
 
-from bp_journal.repository import insert_import_rows
+from pulseledger.repository import insert_import_rows
 
 
 def import_xlsx(path: Path) -> int:

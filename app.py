@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Development launcher for PulseLedger."""
 
-from bp_journal.main import run
+from pulseledger.main import run
 
 
 if __name__ == "__main__":

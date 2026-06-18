@@ -28,7 +28,7 @@ python app.py
 
 ```text
 app.py                    # small launcher
-bp_journal/
+pulseledger/
   main.py                 # FastAPI routes and startup
   repository.py           # SQLite reads/writes and metrics
   schemas.py              # Pydantic request validation
@@ -53,8 +53,10 @@ scripts/dev.sh
 
 ## Data Storage
 
-SQLite is the source of truth. The app stores records in
-`blood_pressure_journal.db`.
+SQLite is the source of truth. The app stores records in `pulseledger.db`.
+If an older `blood_pressure_journal.db` exists and `pulseledger.db` does not,
+PulseLedger copies it to `pulseledger.db` so existing local data remains visible
+under the new app name.
 
 Excel is used for snapshots and migration:
 
@@ -70,6 +72,7 @@ not modified.
 Local health data files are ignored by Git:
 
 - `blood_pressure_journal.db`
+- `pulseledger.db`
 - `blood_pressure_journal.xlsx`
 
 ## Version Control
