@@ -47,10 +47,24 @@ scripts/dev.sh
 - Paste, drag/drop, or upload a photo of the blood pressure device.
 - View metrics and a simple trend chart.
 - Generate a printable cardiologist report at `/report`.
+- Export a restorable Excel snapshot at `/export.xlsx`.
+- Restore/merge records from an Excel snapshot in the app.
 - Export records as CSV at `/export.csv`.
 
-The app creates `blood_pressure_journal.db` locally. On first run it imports rows
-from `blood_pressure_journal.xlsx` if that workbook is present. The workbook is
+## Data Storage
+
+SQLite is the source of truth. The app stores records in
+`blood_pressure_journal.db`.
+
+Excel is used for snapshots and migration:
+
+- Use **Excel snapshot** to download a restorable `.xlsx` backup.
+- Use **Restore snapshot** to import records from a snapshot if the app database
+  ever needs to be rebuilt.
+- Use **Import legacy workbook** only to import the original
+  `blood_pressure_journal.xlsx` file.
+
+Imports merge records by date/time and skip duplicates. The original workbook is
 not modified.
 
 Local health data files are ignored by Git:

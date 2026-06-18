@@ -3,4 +3,5 @@ __pycache__/
 .venv/
 blood_pressure_journal.db
 blood_pressure_journal.xlsx
+.pulseledger_uploads/
 out.txt

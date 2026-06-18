@@ -7,11 +7,12 @@ import webbrowser
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from bp_journal.config import DEFAULT_PORT, HOST, ROOT, XLSX_PATH
+from bp_journal.excel_snapshots import export_snapshot, import_snapshot, snapshot_filename
 from bp_journal.repository import bootstrap, create_reading, csv_export, delete_reading, set_meta, state
 from bp_journal.reports import report_context, templates
 from bp_journal.schemas import ReadingCreate
@@ -68,6 +69,22 @@ def create_app() -> FastAPI:
         set_meta("xlsx_imported", f"manual import ({imported} rows)")
         return state(imported=imported)
 
+    @app.post("/api/import-snapshot")
+    async def api_import_snapshot(file: UploadFile = File(...)) -> dict[str, object]:
+        if not file.filename or not file.filename.lower().endswith(".xlsx"):
+            raise HTTPException(status_code=400, detail="Choose a .xlsx PulseLedger snapshot.")
+        upload_dir = ROOT / ".pulseledger_uploads"
+        upload_dir.mkdir(exist_ok=True)
+        temp_path = upload_dir / f"restore_{os.getpid()}_{file.filename}"
+        try:
+            temp_path.write_bytes(await file.read())
+            imported = import_snapshot(temp_path)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        finally:
+            temp_path.unlink(missing_ok=True)
+        return state(imported=imported)
+
     @app.get("/report", response_class=HTMLResponse)
     def report(request: Request) -> HTMLResponse:
         context = {"request": request, **report_context()}
@@ -79,6 +96,14 @@ def create_app() -> FastAPI:
             iter([csv_export()]),
             media_type="text/csv",
             headers={"Content-Disposition": 'attachment; filename="blood_pressure_journal.csv"'},
+        )
+
+    @app.get("/export.xlsx")
+    def export_xlsx() -> StreamingResponse:
+        return StreamingResponse(
+            iter([export_snapshot()]),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{snapshot_filename()}"'},
         )
 
     return app

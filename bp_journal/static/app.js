@@ -205,7 +205,28 @@ $("photoBox").addEventListener("drop", (event) => {
   event.preventDefault();
   attachImage(event.dataTransfer.files[0]);
 });
-$("importXlsx").addEventListener("click", async () => {
+$("importSnapshot").addEventListener("click", () => $("snapshotInput").click());
+$("snapshotInput").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const data = new FormData();
+  data.append("file", file);
+  const res = await fetch("/api/import-snapshot", {
+    method: "POST",
+    body: data,
+  });
+  const body = await res.json();
+  event.target.value = "";
+  if (!res.ok) {
+    setStatus(errorMessage(body), true);
+    return;
+  }
+  state = body;
+  setStatus(`Restored ${state.imported || 0} new rows from snapshot.`);
+  render();
+});
+
+$("importLegacyXlsx").addEventListener("click", async () => {
   const res = await fetch("/api/import-xlsx", { method: "POST" });
   const body = await res.json();
   if (!res.ok) {
@@ -213,7 +234,7 @@ $("importXlsx").addEventListener("click", async () => {
     return;
   }
   state = body;
-  setStatus(`Imported ${state.imported || 0} new rows from Excel.`);
+  setStatus(`Imported ${state.imported || 0} new rows from the legacy workbook.`);
   render();
 });
 

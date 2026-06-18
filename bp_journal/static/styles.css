@@ -211,6 +211,13 @@ svg {
   margin-bottom: 10px;
 }
 
+.tableActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .tableWrap { overflow-x: auto; }
 
 table {
@@ -291,6 +298,8 @@ th {
 @media (max-width: 900px) {
   .appHeader, .workspace { display: block; }
   .headerActions { margin-top: 12px; }
+  .tableHeader { align-items: flex-start; flex-direction: column; }
+  .tableActions { justify-content: flex-start; }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid2 { grid-template-columns: 1fr; }
 }

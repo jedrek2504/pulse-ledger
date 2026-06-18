@@ -147,10 +147,10 @@ def insert_import_rows(rows: list[tuple[Any, ...]]) -> int:
         conn.executemany(
             """
             INSERT OR IGNORE INTO readings
-                (measured_at, sys, dia, pulse, afib, arrhythmia, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                (measured_at, sys, dia, pulse, afib, arrhythmia, notes, image_data)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            rows,
+            [row if len(row) == 8 else (*row, None) for row in rows],
         )
         conn.commit()
         return conn.total_changes - before
