@@ -43,7 +43,7 @@
     <section class="workspace">
       <form id="readingForm" class="panel">
         <div class="panelTitle">
-          <h2>Add reading</h2>
+          <h2 id="formTitle">Add reading</h2>
           <span id="status" class="status"></span>
         </div>
         <div class="grid2">
@@ -69,7 +69,8 @@
         <div id="photoPreview" class="photoPreview"></div>
 
         <div class="actions">
-          <button type="submit">Add reading</button>
+          <button type="submit" id="submitReading">Add reading</button>
+          <button type="button" id="cancelEdit" class="secondary" hidden>Cancel edit</button>
           <button type="button" id="clearPhoto" class="secondary">Clear photo</button>
         </div>
       </form>

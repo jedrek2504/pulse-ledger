@@ -358,11 +358,20 @@ th {
   cursor: pointer;
 }
 
+.rowActions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.edit, .delete {
+  padding: 6px 9px;
+}
+
 .delete {
   border-color: #d92d20;
   background: #ffffff;
   color: #b42318;
-  padding: 6px 9px;
 }
 
 .modal {

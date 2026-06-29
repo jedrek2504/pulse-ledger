@@ -92,6 +92,30 @@ def analyze_photo(content: bytes, filename: str, measurement_date: str, content_
     }
 
 
+def photo_review_draft(
+    content: bytes,
+    filename: str,
+    measurement_date: str,
+    content_type: str | None,
+    warning: str,
+) -> dict[str, Any]:
+    return {
+        "filename": filename,
+        "date": measurement_date,
+        "time": "00:00",
+        "measured_at": f"{measurement_date}T00:00",
+        "sys": None,
+        "dia": None,
+        "pulse": None,
+        "afib": False,
+        "arrhythmia": False,
+        "notes": "Imported from device photo",
+        "confidence": 0.0,
+        "warnings": [warning],
+        "image_data": _data_url(content, content_type, filename),
+    }
+
+
 def _data_url(content: bytes, content_type: str | None, filename: str) -> str:
     if not content_type or content_type == "application/octet-stream":
         suffix = Path(filename).suffix.lower()

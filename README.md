@@ -9,7 +9,7 @@ Local FastAPI app for managing blood pressure, pulse, AFib and arrhythmia record
 ```
 
 The script creates `.venv`, installs dependencies from `requirements.txt`, then
-starts the app. The app usually runs at:
+starts the app and prints the URL to open in your browser. The app usually runs at:
 
 ```text
 http://127.0.0.1:8765/

@@ -14,8 +14,8 @@ from fastapi.staticfiles import StaticFiles
 
 from pulseledger.config import DEFAULT_PORT, HOST, ROOT, XLSX_PATH
 from pulseledger.excel_snapshots import export_snapshot, import_snapshot, snapshot_filename
-from pulseledger.photo_detector import analyze_photo
-from pulseledger.repository import bootstrap, create_reading, csv_export, delete_reading, set_meta, state
+from pulseledger.photo_detector import analyze_photo, photo_review_draft
+from pulseledger.repository import bootstrap, create_reading, csv_export, delete_reading, set_meta, state, update_reading
 from pulseledger.reports import report_context, templates
 from pulseledger.schemas import ReadingCreate
 from pulseledger.xlsx_importer import import_xlsx
@@ -56,6 +56,15 @@ def create_app() -> FastAPI:
     def api_create_reading(reading: ReadingCreate) -> dict[str, object]:
         try:
             return create_reading(reading)
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="A reading already exists for that date/time.") from exc
+
+    @app.put("/api/readings/{reading_id}")
+    def api_update_reading(reading_id: int, reading: ReadingCreate) -> dict[str, object]:
+        try:
+            return update_reading(reading_id, reading)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="Reading not found.") from exc
         except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=409, detail="A reading already exists for that date/time.") from exc
 
@@ -100,10 +109,24 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=400, detail="Choose at least one device photo.")
         items = []
         for file in files:
+            filename = file.filename or "photo"
             if not file.content_type or not file.content_type.startswith("image/"):
-                raise HTTPException(status_code=400, detail=f"{file.filename or 'A file'} is not an image.")
+                raise HTTPException(status_code=400, detail=f"{filename} is not an image.")
             content = await file.read()
-            items.append(analyze_photo(content, file.filename or "photo", date, file.content_type))
+            if not content:
+                raise HTTPException(status_code=400, detail=f"{filename} is empty.")
+            try:
+                items.append(analyze_photo(content, filename, date, file.content_type))
+            except Exception:
+                items.append(
+                    photo_review_draft(
+                        content,
+                        filename,
+                        date,
+                        file.content_type,
+                        "Could not analyze automatically. Fill in the values manually.",
+                    )
+                )
         return {"items": items}
 
     @app.get("/report", response_class=HTMLResponse)

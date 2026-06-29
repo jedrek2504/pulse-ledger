@@ -7,4 +7,5 @@ fi
 
 . .venv/bin/activate
 python -m pip install -r requirements.txt
+export PULSELEDGER_NO_BROWSER="${PULSELEDGER_NO_BROWSER:-1}"
 python app.py

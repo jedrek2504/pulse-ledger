@@ -137,6 +137,35 @@ def create_reading(reading: ReadingCreate) -> dict[str, Any]:
     return state()
 
 
+def update_reading(reading_id: int, reading: ReadingCreate) -> dict[str, Any]:
+    values = reading.model_dump()
+    values["id"] = reading_id
+    values["afib"] = 1 if reading.afib else 0
+    values["arrhythmia"] = 1 if reading.arrhythmia else 0
+    with closing(connect()) as conn:
+        existing = conn.execute("SELECT id FROM readings WHERE id = ?", (reading_id,)).fetchone()
+        if existing is None:
+            raise LookupError("Reading not found")
+        conn.execute(
+            """
+            UPDATE readings
+            SET measured_at = :measured_at,
+                sys = :sys,
+                dia = :dia,
+                pulse = :pulse,
+                afib = :afib,
+                arrhythmia = :arrhythmia,
+                notes = :notes,
+                image_data = :image_data,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = :id
+            """,
+            values,
+        )
+        conn.commit()
+    return state()
+
+
 def delete_reading(reading_id: int) -> dict[str, Any]:
     with closing(connect()) as conn:
         conn.execute("DELETE FROM readings WHERE id = ?", (reading_id,))

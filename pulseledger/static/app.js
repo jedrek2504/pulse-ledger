@@ -2,6 +2,7 @@ let state = { readings: [], metrics: {} };
 let imageData = null;
 let bulkPhotoFiles = [];
 let reviewItems = [];
+let editingReadingId = null;
 
 const $ = (id) => document.getElementById(id);
 const form = $("readingForm");
@@ -45,7 +46,10 @@ function renderTable() {
       <td>${flags.join("") || "-"}</td>
       <td>${escapeHtml(r.notes || "")}</td>
       <td>${photo}</td>
-      <td><button class="delete" data-id="${r.id}">Delete</button></td>
+      <td><div class="rowActions">
+        <button class="edit secondary" data-id="${r.id}">Edit</button>
+        <button class="delete" data-id="${r.id}">Delete</button>
+      </div></td>
     </tr>`;
   }).join("");
   $("readings").innerHTML = rows || `<tr><td colspan="7">No readings yet.</td></tr>`;
@@ -118,9 +122,17 @@ function errorMessage(body) {
   return body.error || "Could not save reading.";
 }
 
+async function responseBody(res) {
+  const contentType = res.headers.get("content-type") || "";
+  if (contentType.includes("application/json")) return res.json();
+  const text = await res.text();
+  return { detail: text || res.statusText || "The app returned an unexpected response." };
+}
+
 async function submitReading(event) {
   event.preventDefault();
   const data = new FormData(form);
+  const isEditing = editingReadingId !== null;
   const payload = {
     measured_at: data.get("measured_at"),
     sys: data.get("sys"),
@@ -131,29 +143,53 @@ async function submitReading(event) {
     notes: data.get("notes") || "",
     image_data: imageData,
   };
-  const res = await fetch("/api/readings", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const body = await res.json();
-  if (!res.ok) {
-    setStatus(errorMessage(body), true);
-    return;
+  try {
+    const res = await fetch(isEditing ? `/api/readings/${editingReadingId}` : "/api/readings", {
+      method: isEditing ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = await responseBody(res);
+    if (!res.ok) {
+      setStatus(errorMessage(body), true);
+      return;
+    }
+    state = body;
+    resetReadingForm();
+    setStatus(isEditing ? "Reading updated." : "Reading saved.");
+    render();
+  } catch (error) {
+    setStatus("Could not save reading. Check that the app is still running and try again.", true);
   }
-  state = body;
-  form.reset();
-  clearPhoto();
-  setDefaultDate();
-  setStatus("Reading saved.");
-  render();
 }
 
 async function deleteReading(id) {
   if (!confirm("Delete this reading?")) return;
   const res = await fetch(`/api/readings/${id}`, { method: "DELETE" });
   state = await res.json();
+  if (String(editingReadingId) === String(id)) resetReadingForm();
   render();
+}
+
+function editReading(id) {
+  const reading = state.readings.find((item) => String(item.id) === String(id));
+  if (!reading) return;
+  editingReadingId = reading.id;
+  $("formTitle").textContent = "Edit reading";
+  $("submitReading").textContent = "Save changes";
+  $("cancelEdit").hidden = false;
+  form.elements.measured_at.value = reading.measured_at;
+  form.elements.sys.value = reading.sys;
+  form.elements.dia.value = reading.dia;
+  form.elements.pulse.value = reading.pulse;
+  form.elements.afib.checked = Boolean(reading.afib);
+  form.elements.arrhythmia.checked = Boolean(reading.arrhythmia);
+  form.elements.notes.value = reading.notes || "";
+  imageData = reading.image_data || null;
+  renderPhotoPreview();
+  setStatus("");
+  form.scrollIntoView({ behavior: "smooth", block: "start" });
+  form.elements.measured_at.focus();
 }
 
 function setDefaultDate() {
@@ -162,19 +198,39 @@ function setDefaultDate() {
   form.elements.measured_at.value = now.toISOString().slice(0, 16);
 }
 
+function setDefaultMarkers() {
+  form.elements.afib.checked = false;
+  form.elements.arrhythmia.checked = false;
+}
+
+function resetReadingForm() {
+  editingReadingId = null;
+  form.reset();
+  clearPhoto();
+  setDefaultMarkers();
+  setDefaultDate();
+  $("formTitle").textContent = "Add reading";
+  $("submitReading").textContent = "Add reading";
+  $("cancelEdit").hidden = true;
+}
+
 function attachImage(file) {
   if (!file || !file.type.startsWith("image/")) return;
   const reader = new FileReader();
   reader.onload = () => {
     imageData = reader.result;
-    $("photoPreview").innerHTML = `<img src="${imageData}" alt="pasted device photo">`;
+    renderPhotoPreview();
   };
   reader.readAsDataURL(file);
 }
 
+function renderPhotoPreview() {
+  $("photoPreview").innerHTML = imageData ? `<img src="${imageData}" alt="device photo">` : "";
+}
+
 function clearPhoto() {
   imageData = null;
-  $("photoPreview").innerHTML = "";
+  renderPhotoPreview();
   $("photoInput").value = "";
 }
 
@@ -210,21 +266,25 @@ async function analyzeBulkPhotos() {
   data.append("date", date);
   bulkPhotoFiles.forEach((file) => data.append("files", file));
   setBulkStatus("Analyzing photos...");
-  const res = await fetch("/api/extract-photos", {
-    method: "POST",
-    body: data,
-  });
-  const body = await res.json();
-  if (!res.ok) {
-    setBulkStatus(errorMessage(body), true);
-    return;
+  try {
+    const res = await fetch("/api/extract-photos", {
+      method: "POST",
+      body: data,
+    });
+    const body = await responseBody(res);
+    if (!res.ok) {
+      setBulkStatus(errorMessage(body), true);
+      return;
+    }
+    reviewItems = body.items || [];
+    bulkPhotoFiles = [];
+    $("bulkPhotoInput").value = "";
+    renderBulkFileSummary();
+    renderReviewQueue();
+    setBulkStatus(`${reviewItems.length} draft reading${reviewItems.length === 1 ? "" : "s"} ready for review.`);
+  } catch (error) {
+    setBulkStatus("Photo analysis failed. Check that the app is still running, then try again or add the reading manually.", true);
   }
-  reviewItems = body.items || [];
-  bulkPhotoFiles = [];
-  $("bulkPhotoInput").value = "";
-  renderBulkFileSummary();
-  renderReviewQueue();
-  setBulkStatus(`${reviewItems.length} draft reading${reviewItems.length === 1 ? "" : "s"} ready for review.`);
 }
 
 function renderReviewQueue() {
@@ -245,8 +305,8 @@ function renderReviewQueue() {
           <label>Pulse <input class="reviewPulse" type="number" min="25" max="220" value="${item.pulse ?? ""}"></label>
         </div>
         <div class="checks">
-          <label><input class="reviewAfib" type="checkbox" ${item.afib ? "checked" : ""}> AFib</label>
-          <label><input class="reviewArrhythmia" type="checkbox" ${item.arrhythmia ? "checked" : ""}> Arrhythmia</label>
+          <label><input class="reviewAfib" type="checkbox"> AFib</label>
+          <label><input class="reviewArrhythmia" type="checkbox"> Arrhythmia</label>
         </div>
         <label>Notes <textarea class="reviewNotes" rows="2">${escapeHtml(item.notes || "")}</textarea></label>
         <div class="reviewWarnings">${warnings}</div>
@@ -308,8 +368,10 @@ function closeModal() {
 
 form.addEventListener("submit", submitReading);
 $("readings").addEventListener("click", (event) => {
+  const edit = event.target.closest(".edit");
   const del = event.target.closest(".delete");
   const img = event.target.closest(".thumb");
+  if (edit) editReading(edit.dataset.id);
   if (del) deleteReading(del.dataset.id);
   if (img) {
     modal.querySelector("img").src = img.dataset.image;
@@ -324,6 +386,10 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !modal.hidden) closeModal();
 });
 $("clearPhoto").addEventListener("click", clearPhoto);
+$("cancelEdit").addEventListener("click", () => {
+  resetReadingForm();
+  setStatus("");
+});
 $("choosePhoto").addEventListener("click", () => $("photoInput").click());
 $("photoInput").addEventListener("change", (event) => attachImage(event.target.files[0]));
 $("photoBox").addEventListener("click", () => $("photoBox").focus());
@@ -388,6 +454,6 @@ $("importLegacyXlsx").addEventListener("click", async () => {
   render();
 });
 
-setDefaultDate();
+resetReadingForm();
 setDefaultBulkDate();
 loadState();
